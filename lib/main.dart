@@ -8,6 +8,7 @@ import 'services/ai/ai_service_factory.dart';
 import 'services/ai/default_ai_service_factory.dart';
 import 'services/calendar/calendar_creator.dart';
 import 'services/calendar/icalendar_creator.dart';
+import 'services/calendar/last_export_store.dart';
 import 'services/platform/android_shared_content_source.dart';
 import 'services/platform/image_input_service.dart';
 import 'services/platform/picker_image_input_service.dart';
@@ -37,6 +38,7 @@ class EventSnapApp extends StatelessWidget {
     this.calendarCreator,
     this.snapService,
     this.snapFileStore,
+    this.lastExportStore,
   });
 
   final SettingsService? settingsService;
@@ -46,6 +48,7 @@ class EventSnapApp extends StatelessWidget {
   final CalendarCreator? calendarCreator;
   final SnapService? snapService;
   final SnapFileStore? snapFileStore;
+  final LastExportStore? lastExportStore;
 
   @override
   Widget build(BuildContext context) {
@@ -72,6 +75,9 @@ class EventSnapApp extends StatelessWidget {
         ),
         Provider<SnapFileStore>(
           create: (_) => snapFileStore ?? SnapFileStore(),
+        ),
+        ChangeNotifierProvider<LastExportStore>(
+          create: (_) => (lastExportStore ?? LastExportStore())..load(),
         ),
         ChangeNotifierProvider<AppStateProvider>(
           create: (context) =>

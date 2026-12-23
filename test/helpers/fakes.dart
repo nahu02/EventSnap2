@@ -13,6 +13,7 @@ import 'package:event_snap_2/services/ai/calendar_event_interpreter.dart';
 import 'package:event_snap_2/services/ai/model_catalog.dart';
 import 'package:event_snap_2/services/calendar/calendar_creator.dart';
 import 'package:event_snap_2/services/calendar/ical_serializer.dart';
+import 'package:event_snap_2/services/calendar/last_export_store.dart';
 import 'package:event_snap_2/services/platform/image_input_service.dart';
 import 'package:event_snap_2/services/platform/shared_content_source.dart';
 import 'package:event_snap_2/services/settings_service.dart';
@@ -332,6 +333,19 @@ class FakeCalendarCreator implements CalendarCreator {
     opened.add(filePath);
     return openResult;
   }
+}
+
+/// [LastExportStore] with its file kept in [stored].
+class InMemoryLastExportStore extends LastExportStore {
+  InMemoryLastExportStore({this.stored, super.clock});
+
+  String? stored;
+
+  @override
+  Future<String?> read() async => stored;
+
+  @override
+  Future<void> write(String? json) async => stored = json;
 }
 
 // ----------------------------------------------------------------------------

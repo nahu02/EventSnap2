@@ -10,6 +10,7 @@ import '../../models/event_model.dart';
 import 'android_calendar_service.dart';
 import 'calendar_creator.dart';
 import 'ical_serializer.dart';
+import 'ical_time_zone.dart';
 
 /// [CalendarCreator] writing RFC 5545 `.ics` files (see [ICalSerializer]).
 ///
@@ -21,15 +22,18 @@ class ICalendarCreator implements CalendarCreator {
     DateTime Function()? clock,
     Future<Directory> Function()? directoryProvider,
     Future<bool> Function(String filePath)? fileOpener,
+    Future<String?> Function()? timeZoneId,
   }) : _clock = clock ?? DateTime.now,
        _directoryProvider = directoryProvider ?? getTemporaryDirectory,
-       _fileOpener = fileOpener ?? _defaultFileOpener;
+       _fileOpener = fileOpener ?? _defaultFileOpener,
+       _timeZoneId = timeZoneId ?? _defaultTimeZoneId;
 
   static int _fileCounter = 0;
 
   final DateTime Function() _clock;
   final Future<Directory> Function() _directoryProvider;
   final Future<bool> Function(String filePath) _fileOpener;
+  final Future<String?> Function() _timeZoneId;
 
   @override
   String buildIcs(List<EventModel> events) =>
@@ -37,7 +41,12 @@ class ICalendarCreator implements CalendarCreator {
 
   @override
   Future<String> createIcsFile(List<EventModel> events) async {
-    final content = buildIcs(events);
+    final needsZone = events.any((e) => e.recurrence != null && !e.isAllDay);
+    final content = ICalSerializer.serialize(
+      events,
+      timestamp: _clock(),
+      timeZone: needsZone ? ICalTimeZone.tryParse(await _timeZoneId()) : null,
+    );
     final directory = await _directoryProvider();
     final fileName =
         'eventsnap_${_clock().microsecondsSinceEpoch}_${_fileCounter++}.ics';
@@ -54,6 +63,11 @@ class ICalendarCreator implements CalendarCreator {
     }
     return _fileOpener(filePath);
   }
+
+  static Future<String?> _defaultTimeZoneId() async =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+      ? AndroidCalendarService.getTimeZoneId()
+      : null;
 
   static Future<bool> _defaultFileOpener(String filePath) async {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {

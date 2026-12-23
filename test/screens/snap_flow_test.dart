@@ -282,6 +282,8 @@ void main() {
       await pumpFrames(tester);
       expect(services.snapFileStore.deleted, [snap]);
       expect(attachments, findsNothing);
+      // The user started this run in EventSnap: stay here.
+      expect(services.snapService.returnCalls, 0);
     });
 
     testWidgets('review exported: deleted only after the review closed', (
@@ -426,6 +428,28 @@ void main() {
       expect(services.snapFileStore.deleted, [snap]);
       expect(services.interpreter.calls, isEmpty);
       expect(attachments, findsNothing);
+      expect(services.snapService.returnCalls, 1);
+    });
+
+    testWidgets('cancelling the extraction it started also goes back', (
+      tester,
+    ) async {
+      final services = await pumpHome(tester);
+      services.snapService.canReturn = true;
+      services.interpreter.handler = (_, _) =>
+          Completer<ExtractionResult>().future;
+      services.sharedContentSource.emit(snapContent(snap, crop: true));
+      await pumpRoute(tester);
+      await tester.tap(find.byKey(CropScreen.useSelectionKey));
+      await pumpRoute(tester);
+      await pumpFrames(tester);
+
+      await tester.tap(cancelButton);
+      await pumpFrames(tester);
+      expect(services.snapService.returnCalls, 1);
+      expect(services.snapFileStore.deleted, hasLength(2));
+      expect(attachments, findsNothing);
+      expect(cancelButton, findsNothing);
     });
 
     testWidgets('a second snap during cropping is dropped', (tester) async {

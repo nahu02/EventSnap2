@@ -29,7 +29,7 @@ EventSnap2 is a Flutter mobile app that turns natural language text, and photos 
 - **Review & Edit:** Adjust titles, times and locations, mark events as all-day, and delete events with undo. Edited fields are marked "Edited by you".
 - **Android Sharing Integration:** Share text or images from any app directly to EventSnap2.
 - **Recurring Events:** Understands "every Monday", "biweekly", "first Tuesday of every month", "10 weekly sessions" or "until Dec 15", shows a **Repeats** row you can edit (frequency, interval, weekdays, end) and exports an `RRULE`; timed series keep their wall-clock time across daylight-saving changes.
-- **iCalendar (.ics) Export:** Generates RFC 5545-compliant files and opens them with your calendar app.
+- **iCalendar (.ics) Export:** Generates RFC 5545-compliant files and opens them with your calendar app. If the calendar app fails to import them, the last events can be opened again from the home screen for 24 hours.
 - **Secure API Key Storage:** Each provider's API key is stored with `flutter_secure_storage`. Keys are never shown in full.
 - **Robust Error Handling:** Retries with exponential backoff for transient failures, and error messages that tell you what to do next.
 - **Material 3 Design:** Light, dark or system theme, with dynamic colour on supported devices.
@@ -99,6 +99,8 @@ EventSnap can screenshot whatever is on screen and look for events in it (Androi
 
 - **Snap screen**: the screenshot goes into the composer (and is processed right away only if *Settings › Sharing › Auto-process screen snaps* is on).
 - **Snap & crop**: opens a crop screen first; **Use selection** starts "Find events" on the cropped part immediately.
+
+Cancelling takes you straight back to the app you were in.
 
 Screenshots are private to the app (`cacheDir/snaps/`, never the gallery) and are deleted as soon as they are no longer needed: when nothing was found or extraction failed or was cancelled, when the review screen closes, when you remove or replace the image, right after cropping, and on the next app start.
 

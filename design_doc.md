@@ -110,7 +110,8 @@ Events can be edited, marked as all-day, and deleted with undo. Changing the sta
 
 ## Calendar Export
 
-- **Serializer:** `ICalSerializer` is a pure function that writes RFC 5545 text. It emits `VCALENDAR` with `VERSION:2.0`, `PRODID`, `CALSCALE:GREGORIAN` and `METHOD:PUBLISH`, and one `VEVENT` per event. Timed events use UTC (`…Z`) values. All-day events use `VALUE=DATE` with an exclusive end. Text is escaped, lines use CRLF, and long lines are folded at 75 octets in a UTF-8-safe way. The UID is `<event.id>@eventsnap.app`.
+- **Serializer:** `ICalSerializer` is a pure function that writes RFC 5545 text. It emits `VCALENDAR` with `VERSION:2.0`, `PRODID` and `CALSCALE:GREGORIAN`, and one `VEVENT` per event. Timed events use UTC (`…Z`) values. All-day events use `VALUE=DATE` with an exclusive end. Text is escaped, lines use CRLF, and long lines are folded at 75 octets in a UTF-8-safe way. The UID is `<event.id>@eventsnap.app`. Timed recurring events use the device's named time zone (`TZID` plus a generated `VTIMEZONE`, see `ICalTimeZone`).
+- **Last export:** Android does not report whether an import worked, so `LastExportStore` keeps the last events (app-private cache file, 24 hours) and the home screen offers to open them again.
 - **Creator:** `CalendarCreator` writes the file to the temporary directory and hands it to Android through a `FileProvider` chooser. It returns `false` when no handler exists.
 - The `ical` package was removed because it pins an old `intl` version and predates Dart 3.
 

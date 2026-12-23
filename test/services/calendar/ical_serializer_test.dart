@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:event_snap_2/models/event_model.dart';
 import 'package:event_snap_2/models/recurrence.dart';
 import 'package:event_snap_2/services/calendar/ical_serializer.dart';
+import 'package:event_snap_2/services/calendar/ical_time_zone.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -35,9 +36,8 @@ void main() {
       expect(contentLines(ics), [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',
-        'PRODID:-//EventSnap//EventSnap2 3.0//EN',
+        'PRODID:-//EventSnap//EventSnap2 3.2//EN',
         'CALSCALE:GREGORIAN',
-        'METHOD:PUBLISH',
         'BEGIN:VEVENT',
         'UID:evt-1@eventsnap.app',
         'DTSTAMP:20251121T123005Z',
@@ -283,7 +283,54 @@ void main() {
     String rrule(EventModel e) =>
         lines(e).firstWhere((l) => l.startsWith('RRULE:')).substring(6);
 
-    test('timed recurring events use floating local time', () {
+    test('timed recurring events are tied to a named time zone', () {
+      final event = recurring(
+        RecurrenceRule(
+          frequency: RecurrenceFrequency.weekly,
+          byWeekdays: const {DateTime.monday},
+          until: DateTime(2026, 12, 15),
+        ),
+      );
+      final out = contentLines(
+        ICalSerializer.serialize(
+          [event, timed()],
+          timestamp: stamp,
+          timeZone: ICalTimeZone(
+            'Europe/Copenhagen',
+            offsetAt: (_) => const Duration(hours: 1),
+          ),
+        ),
+      );
+      expect(out, contains('DTSTART;TZID=Europe/Copenhagen:20261123T100000'));
+      expect(out, contains('DTEND;TZID=Europe/Copenhagen:20261123T110000'));
+      // The zone is defined before it is used.
+      expect(
+        out.indexOf('TZID:Europe/Copenhagen'),
+        lessThan(out.indexOf('BEGIN:VEVENT')),
+      );
+      // RFC 5545: UNTIL is in UTC when DTSTART has a TZID.
+      final until = ICalSerializer.formatUtcDateTime(
+        DateTime(2026, 12, 15, 23, 59, 59),
+      );
+      expect(out, contains('RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=$until'));
+      // The one-off event in the same file stays in UTC.
+      expect(
+        out.where((l) => l.startsWith('DTSTART:') && l.endsWith('Z')),
+        hasLength(1),
+      );
+    });
+
+    test('files without timed recurring events need no VTIMEZONE', () {
+      final out = ICalSerializer.serialize(
+        [timed()],
+        timestamp: stamp,
+        timeZone: ICalTimeZone('Europe/Copenhagen'),
+      );
+      expect(out, isNot(contains('VTIMEZONE')));
+      expect(out, isNot(contains('TZID')));
+    });
+
+    test('without a known zone they use floating local time', () {
       final out = lines(
         recurring(
           RecurrenceRule(

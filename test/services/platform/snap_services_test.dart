@@ -289,6 +289,24 @@ void main() {
       });
     });
 
+    test('returnToPreviousApp reports whether the app was left', () async {
+      mock((_) async => true);
+      expect(
+        await AndroidSnapService(isSupported: true).returnToPreviousApp(),
+        isTrue,
+      );
+      expect(calls.single.method, 'returnToPreviousApp');
+      mock((_) async => throw PlatformException(code: 'X'));
+      expect(
+        await AndroidSnapService(isSupported: true).returnToPreviousApp(),
+        isFalse,
+      );
+      expect(
+        await AndroidSnapService(isSupported: false).returnToPreviousApp(),
+        isFalse,
+      );
+    });
+
     test('crop failures become SnapException', () async {
       mock((_) async => throw PlatformException(code: 'CROP_FAILED'));
       await expectLater(

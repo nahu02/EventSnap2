@@ -21,6 +21,18 @@ class AndroidCalendarService {
     return success ?? false;
   }
 
+  /// IANA name of the device's time zone (e.g. `Europe/Copenhagen`), or null
+  /// if it cannot be determined.
+  static Future<String?> getTimeZoneId() async {
+    try {
+      return await channel.invokeMethod<String>('getTimeZoneId');
+    } on PlatformException catch (_) {
+      return null;
+    } on MissingPluginException catch (_) {
+      return null;
+    }
+  }
+
   /// Whether any app can handle `text/calendar` files. Assumes true if the
   /// check itself fails.
   static Future<bool> hasCalendarApps() async {

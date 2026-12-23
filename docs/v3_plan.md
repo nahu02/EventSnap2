@@ -416,3 +416,12 @@ Goal: screenshot-to-events with a hardware key, no deep link, nothing in the gal
 
 **Risk**: the trampoline must be exported for launchers/SnapKey Map, so any app can trigger a capture into EventSnap's private cache (and, with auto-process on, a send to the AI provider). Hence auto-process is off by default.
 
+## 10. v3.2 snap polish, safer export, new icon
+
+Supersedes the parts of §8 and §9 it mentions.
+
+- **Cancel returns to the previous app.** `returnToPreviousApp` (snap channel) is called when the crop screen is cancelled (button, × or system back) and when an extraction that a snap started by itself is cancelled. `MainActivity` tracks where the snap came from: it closes the app if the snap started it, moves it to the background if it was there, and does nothing if EventSnap itself was on screen. Screenshots are deleted before leaving. `CropScreen` now deletes the screenshot on Cancel, not Home.
+- **Own cropper** (`lib/widgets/crop/selection_cropper.dart`) replaces `crop_image`, whose corners only reacted within 25 px and only after the drag slop had moved the finger away. A touch up to 72 px from a corner (inside or outside) grabs it, edges can be dragged, and while everything is selected any drag grabs the nearest corner.
+- **Last export** (`LastExportStore`): saved before the hand-off, kept for 24 h in `<cache>/last_export.json`, shown as a banner on Home while the composer is empty. Reopened events get new ids, so that calendars don't skip them as already known UIDs.
+- **.ics fixes.** Timed recurring events use `DTSTART;TZID=<IANA zone>` with a generated `VTIMEZONE` and a UTC `UNTIL` instead of floating times (Google requires a zone for recurring events; floating remains the fallback if the zone is unknown). `METHOD:PUBLISH` is gone: it requires an `ORGANIZER` (RFC 5546 §3.2.1). Every app the chooser can offer gets its own read grant for the file, since the one on the intent ends with the receiving activity.
+- **Icon**: source `assets/icon/eventsnap.svg`; Android uses adaptive and themed vector layers.

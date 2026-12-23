@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon (Android 13+): the system tints it. Source: assets/icon/eventsnap.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M31,48V41a8,8 0,0 1,8 -8h1.5v-2.5a3,3 0,0 1,6 0V33h15v-2.5a3,3 0,0 1,6 0V33H69a8,8 0,0 1,8 8v7z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M31,52.5h46V57H65a9,9 0,0 0,-9 9v12H39a8,8 0,0 1,-8 -8z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M71,63h6v7a8,8 0,0 1,-8 8h-7v-6h7a2,2 0,0 0,2 -2z" />
+</vector>

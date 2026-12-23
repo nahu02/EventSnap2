@@ -494,6 +494,12 @@ void main() {
       expect(h.services.calendarCreator.opened, ['/fake/events_1.ics']);
       expect(h.outcome, ReviewOutcome.exported);
       expect(find.byType(ReviewScreen), findsNothing);
+
+      // Kept as edited, in case the calendar app fails to import them.
+      final kept = h.services.lastExportStore.value!.events;
+      expect(kept.map((e) => e.title), ['Q3 planning', 'Lunch with Sam']);
+      expect(kept.first.evidence, isNot(contains(EventField.title)));
+      expect(kept.first.evidence, contains(EventField.start));
     });
 
     testWidgets('does not export invalid events', (tester) async {
@@ -527,6 +533,7 @@ void main() {
 
       expect(find.byType(ReviewScreen), findsOneWidget);
       expect(h.completed, isFalse);
+      expect(h.services.lastExportStore.value, isNull);
       expect(find.text('No calendar app found'), findsOneWidget);
       expect(find.text('Get a calendar app'), findsOneWidget);
       expect(ReviewScreen.calendarAppSearchUri.host, 'play.google.com');
