@@ -1,8 +1,13 @@
-# flutter pub run flutter_launcher_icons
+# dart run flutter_launcher_icons
+#
+# Source: assets/icon/eventsnap.svg (EventSnap2.png is a 1024 px render of it).
+# Android is not generated from here: its adaptive and themed icons are vectors
+# in android/app/src/main/res (drawable/ic_launcher_*.xml,
+# mipmap-anydpi-v26/launcher_icon.xml).
 flutter_launcher_icons:
   image_path: "assets/icon/EventSnap2.png"
 
-  android: "launcher_icon"
+  android: false
   # image_path_android: "assets/icon/icon.png"
   min_sdk_android: 21 # android min sdk min:16, default 21
   # adaptive_icon_background: "assets/icon/background.png"
