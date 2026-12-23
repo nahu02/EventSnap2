@@ -40,6 +40,16 @@ class FakeSnapService implements SnapService {
       isEphemeral: true,
     );
   }
+
+  /// Result of [returnToPreviousApp].
+  bool canReturn = false;
+  int returnCalls = 0;
+
+  @override
+  Future<bool> returnToPreviousApp() async {
+    returnCalls++;
+    return canReturn;
+  }
 }
 
 /// Records deletions instead of touching the file system (widget tests run in

@@ -1,35 +1,41 @@
 import '../../models/event_model.dart';
 import '../../models/recurrence.dart';
+import 'ical_time_zone.dart';
 
 /// Minimal RFC 5545 (iCalendar) writer for [EventModel]s.
 ///
-/// - `VCALENDAR` with `VERSION`, `PRODID`, `CALSCALE:GREGORIAN`,
-///   `METHOD:PUBLISH`.
+/// - `VCALENDAR` with `VERSION`, `PRODID`, `CALSCALE:GREGORIAN`. No `METHOD`:
+///   `PUBLISH` would require an `ORGANIZER` (RFC 5546 §3.2.1), which the
+///   events don't have.
 /// - One `VEVENT` per event with `UID`, `DTSTAMP`, `DTSTART`/`DTEND` (UTC
 ///   `…Z` date-times, or `;VALUE=DATE` for all-day events), `SUMMARY` and
 ///   optional `DESCRIPTION` / `LOCATION`.
-/// - Recurring events get an `RRULE`. Timed recurring events use **floating**
-///   local date-times (`DTSTART:20261123T100000`, no `Z`, no `TZID`) so the
-///   wall-clock time stays fixed across daylight-saving changes; their `UNTIL`
-///   is floating too (`…T235959`). All-day recurring events keep `VALUE=DATE`
-///   and a date `UNTIL`. One-off events keep the UTC format.
+/// - Recurring events get an `RRULE`. Timed recurring events use local
+///   date-times with a named zone (`DTSTART;TZID=Europe/Copenhagen:…` plus its
+///   `VTIMEZONE`), so the wall-clock time stays fixed across daylight-saving
+///   changes. Google Calendar requires a zone for recurring events. Only if
+///   the zone is unknown are they written as floating times. All-day recurring
+///   events keep `VALUE=DATE` and a date `UNTIL`. One-off events keep the UTC
+///   format.
 /// - TEXT values are escaped (`\\`, `\;`, `\,`, `\n`), lines end with CRLF and
 ///   are folded at 75 octets without splitting UTF-8 sequences.
 class ICalSerializer {
   ICalSerializer._();
 
-  static const String productId = '-//EventSnap//EventSnap2 3.0//EN';
+  static const String productId = '-//EventSnap//EventSnap2 3.2//EN';
   static const String uidDomain = 'eventsnap.app';
   static const String crlf = '\r\n';
   static const int maxLineOctets = 75;
 
   /// Serialises [events] into a complete iCalendar document.
   ///
-  /// [timestamp] is used for every `DTSTAMP`.
+  /// [timestamp] is used for every `DTSTAMP`, [timeZone] (the device's zone)
+  /// for timed recurring events.
   /// Throws [ArgumentError] if [events] is empty or contains an invalid event.
   static String serialize(
     List<EventModel> events, {
     required DateTime timestamp,
+    ICalTimeZone? timeZone,
   }) {
     if (events.isEmpty) {
       throw ArgumentError.value(
@@ -43,8 +49,15 @@ class ICalSerializer {
       'VERSION:2.0',
       'PRODID:$productId',
       'CALSCALE:GREGORIAN',
-      'METHOD:PUBLISH',
     ];
+    final zoned = events.where((e) => e.recurrence != null && !e.isAllDay);
+    if (timeZone != null && zoned.isNotEmpty) {
+      final firstYear = zoned
+          .map((e) => e.startDateTime.year)
+          .reduce((a, b) => a < b ? a : b);
+      lines.addAll(timeZone.lines(firstYear: firstYear));
+    }
+    final zoneParameter = timeZone == null ? '' : ';TZID=${timeZone.id}';
     final dtStamp = formatUtcDateTime(timestamp);
     for (final event in events) {
       final errors = event.validate();
@@ -63,8 +76,14 @@ class ICalSerializer {
           ..add('DTEND;VALUE=DATE:${formatDate(event.endDateTime)}');
       } else if (event.recurrence != null) {
         lines
-          ..add('DTSTART:${formatFloatingDateTime(event.startDateTime)}')
-          ..add('DTEND:${formatFloatingDateTime(event.endDateTime)}');
+          ..add(
+            'DTSTART$zoneParameter:'
+            '${formatFloatingDateTime(event.startDateTime)}',
+          )
+          ..add(
+            'DTEND$zoneParameter:'
+            '${formatFloatingDateTime(event.endDateTime)}',
+          );
       } else {
         lines
           ..add('DTSTART:${formatUtcDateTime(event.startDateTime)}')
@@ -73,7 +92,7 @@ class ICalSerializer {
       final recurrence = event.recurrence;
       if (recurrence != null) {
         lines.add(
-          'RRULE:${buildRule(recurrence, start: event.startDateTime, allDay: event.isAllDay)}',
+          'RRULE:${buildRule(recurrence, start: event.startDateTime, allDay: event.isAllDay, zoned: timeZone != null)}',
         );
       }
       lines.add('SUMMARY:${escapeText(event.title.trim())}');
@@ -146,11 +165,13 @@ class ICalSerializer {
   /// Parts: `FREQ`, `INTERVAL` (when > 1), `BYDAY` (weekly days, or an
   /// ordinal like `1TU` / `-1FR`), `BYMONTHDAY` (monthly; defaults to the
   /// start's day), then `COUNT` or `UNTIL` (a date for all-day events,
-  /// otherwise a floating `…T235959`).
+  /// otherwise the end of that day: in UTC if the start has a time zone
+  /// ([zoned]), as RFC 5545 §3.3.10 demands, or else floating).
   static String buildRule(
     RecurrenceRule rule, {
     required DateTime start,
     required bool allDay,
+    bool zoned = false,
   }) {
     final parts = <String>['FREQ=${rule.frequency.name.toUpperCase()}'];
     if (rule.interval > 1) parts.add('INTERVAL=${rule.interval}');
@@ -176,8 +197,13 @@ class ICalSerializer {
     if (count != null) {
       parts.add('COUNT=$count');
     } else if (until != null) {
+      final endOfDay = DateTime(until.year, until.month, until.day, 23, 59, 59);
       parts.add(
-        'UNTIL=${allDay ? formatDate(until) : '${formatDate(until)}T235959'}',
+        'UNTIL=${allDay
+            ? formatDate(until)
+            : zoned
+            ? formatUtcDateTime(endOfDay)
+            : formatFloatingDateTime(endOfDay)}',
       );
     }
     return parts.join(';');

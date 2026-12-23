@@ -12,6 +12,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.TimeZone
 
 class MainActivity : FlutterActivity() {
     private companion object {
@@ -24,7 +25,24 @@ class MainActivity : FlutterActivity() {
     private val sharedContent by lazy {
         SharedContentHandler(SharedImageProcessor(applicationContext), SnapContract.directory(applicationContext))
     }
-    private val snapChannel by lazy { SnapChannelHandler(applicationContext) }
+    private val snapChannel by lazy { SnapChannelHandler(applicationContext, ::returnToPreviousApp) }
+
+    /** Where the user was when the last content arrived; see [returnToPreviousApp]. */
+    private enum class SnapOrigin {
+        /** No snap, or EventSnap itself was on screen. */
+        NONE,
+
+        /** The snap started EventSnap. */
+        STARTED_APP,
+
+        /** EventSnap was open in the background. */
+        FROM_BACKGROUND,
+    }
+
+    private var snapOrigin = SnapOrigin.NONE
+
+    /** True from `onRestart` to `onResume`: the activity was not visible before. */
+    private var comingFromBackground = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -58,6 +76,7 @@ class MainActivity : FlutterActivity() {
                         result.error("CALENDAR_CHECK_ERROR", e.message, null)
                     }
                 }
+                "getTimeZoneId" -> result.success(TimeZone.getDefault().id)
                 else -> {
                     result.notImplemented()
                 }
@@ -76,13 +95,51 @@ class MainActivity : FlutterActivity() {
         sharedContent.deleteStaleFilesAsync()
         // A recreated activity (e.g. after process death) must not deliver its
         // launch intent again: it was handled by the previous instance.
-        if (savedInstanceState == null) sharedContent.handleInitialIntent(intent)
+        if (savedInstanceState == null) {
+            if (isSnapResult(intent)) snapOrigin = SnapOrigin.STARTED_APP
+            sharedContent.handleInitialIntent(intent)
+        }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        comingFromBackground = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        comingFromBackground = false
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // A stopped activity is restarted before it gets the new intent.
+        snapOrigin =
+            if (isSnapResult(intent) && comingFromBackground) SnapOrigin.FROM_BACKGROUND else SnapOrigin.NONE
         sharedContent.handleNewIntent(intent)
+    }
+
+    private fun isSnapResult(intent: Intent?): Boolean =
+        intent?.action == SnapContract.ACTION_SNAP_RESULT &&
+            (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+
+    /**
+     * The user cancelled a snap: show the app the shortcut was used in again.
+     * EventSnap is closed if the snap started it and otherwise just goes to
+     * the background, keeping whatever was open in it.
+     */
+    private fun returnToPreviousApp(): Boolean {
+        val origin = snapOrigin
+        snapOrigin = SnapOrigin.NONE
+        return when (origin) {
+            SnapOrigin.NONE -> false
+            SnapOrigin.STARTED_APP -> {
+                finishAndRemoveTask()
+                true
+            }
+            SnapOrigin.FROM_BACKGROUND -> moveTaskToBack(true)
+        }
     }
 
     override fun onDestroy() {
@@ -115,6 +172,7 @@ class MainActivity : FlutterActivity() {
             // Check if there are apps (other than this one, which also opens .ics
             // files) that can handle calendar files
             if (hasOtherHandler(intent)) {
+                grantReadAccess(intent, fileUri)
                 startActivity(chooser(intent))
                 return true
             } else {
@@ -126,6 +184,7 @@ class MainActivity : FlutterActivity() {
                 }
 
                 if (hasOtherHandler(shareIntent)) {
+                    grantReadAccess(shareIntent, fileUri)
                     startActivity(chooser(shareIntent))
                     return true
                 }
@@ -158,6 +217,19 @@ class MainActivity : FlutterActivity() {
         Intent.createChooser(target, "Add to Calendar").apply {
             putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this@MainActivity, MainActivity::class.java)))
         }
+
+    /**
+     * The grant that travels with the intent ends when the receiving screen
+     * closes. Calendar apps may read the file later than that (e.g. in the
+     * background, after asking which calendar to use), so every app that can
+     * be chosen gets access of its own.
+     */
+    private fun grantReadAccess(intent: Intent, uri: Uri) {
+        for (target in queryActivities(intent)) {
+            val name = target.activityInfo?.packageName ?: continue
+            if (name != packageName) grantUriPermission(name, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
 
     /** Needs the matching `<queries>` entries in the manifest (Android 11+ package visibility). */
     private fun hasOtherHandler(intent: Intent): Boolean =

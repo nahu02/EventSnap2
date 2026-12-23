@@ -86,16 +86,37 @@ void main() {
     expect(find.text('result: /cache/snaps/crop_1.jpg'), findsOneWidget);
   });
 
-  testWidgets('Cancel returns null and leaves the deletion to the caller', (
-    tester,
-  ) async {
+  testWidgets('Cancel deletes the screenshot and returns null', (tester) async {
     await pumpCrop(tester);
     await tester.tap(find.byKey(CropScreen.cancelKey));
     await tester.pumpAndSettle();
 
     expect(find.text('result: cancelled'), findsOneWidget);
     expect(services.snapService.crops, isEmpty);
-    expect(services.snapFileStore.deleted, isEmpty);
+    expect(services.snapFileStore.deleted, [_snap]);
+    expect(services.snapService.returnCalls, 1);
+  });
+
+  testWidgets('system back is a cancel', (tester) async {
+    await pumpCrop(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('result: cancelled'), findsOneWidget);
+    expect(services.snapFileStore.deleted, [_snap]);
+    expect(services.snapService.returnCalls, 1);
+  });
+
+  testWidgets('Cancel goes back to the previous app, the crop screen is gone '
+      'without an animation', (tester) async {
+    await pumpCrop(tester);
+    services.snapService.canReturn = true;
+    await tester.tap(find.byKey(CropScreen.cancelKey));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(CropScreen), findsNothing);
+    expect(find.text('result: cancelled'), findsOneWidget);
+    // Deleted before leaving, which may end the app.
+    expect(services.snapFileStore.deleted, [_snap]);
   });
 
   testWidgets('a failed crop keeps the screen open and keeps the file', (

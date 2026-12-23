@@ -13,6 +13,7 @@ import 'package:event_snap_2/navigation/app_router.dart';
 import 'package:event_snap_2/providers/app_state_provider.dart';
 import 'package:event_snap_2/services/ai/ai_service_factory.dart';
 import 'package:event_snap_2/services/calendar/calendar_creator.dart';
+import 'package:event_snap_2/services/calendar/last_export_store.dart';
 import 'package:event_snap_2/services/platform/image_input_service.dart';
 import 'package:event_snap_2/services/platform/shared_content_source.dart';
 import 'package:event_snap_2/services/platform/snap_file_store.dart';
@@ -36,13 +37,15 @@ class TestServices {
     FakeCalendarCreator? calendarCreator,
     FakeSnapService? snapService,
     RecordingSnapFileStore? snapFileStore,
+    InMemoryLastExportStore? lastExportStore,
   }) : settingsService = settingsService ?? InMemorySettingsService(settings),
        aiServiceFactory = aiServiceFactory ?? FakeAiServiceFactory(),
        sharedContentSource = sharedContentSource ?? FakeSharedContentSource(),
        imageInputService = imageInputService ?? FakeImageInputService(),
        calendarCreator = calendarCreator ?? FakeCalendarCreator(),
        snapService = snapService ?? FakeSnapService(),
-       snapFileStore = snapFileStore ?? RecordingSnapFileStore() {
+       snapFileStore = snapFileStore ?? RecordingSnapFileStore(),
+       lastExportStore = lastExportStore ?? InMemoryLastExportStore() {
     appState = AppStateProvider(settingsService: this.settingsService);
   }
 
@@ -53,6 +56,7 @@ class TestServices {
   final FakeCalendarCreator calendarCreator;
   final FakeSnapService snapService;
   final RecordingSnapFileStore snapFileStore;
+  final InMemoryLastExportStore lastExportStore;
   late final AppStateProvider appState;
 
   /// Shortcut to the shared fake interpreter.
@@ -74,6 +78,7 @@ class TestServices {
     Provider<CalendarCreator>.value(value: calendarCreator),
     Provider<SnapService>.value(value: snapService),
     Provider<SnapFileStore>.value(value: snapFileStore),
+    ChangeNotifierProvider<LastExportStore>.value(value: lastExportStore),
     ChangeNotifierProvider<AppStateProvider>.value(value: appState),
   ];
 

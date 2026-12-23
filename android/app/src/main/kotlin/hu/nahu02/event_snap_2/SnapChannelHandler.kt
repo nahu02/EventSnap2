@@ -26,9 +26,12 @@ import java.util.concurrent.Executors
  * - `getStatus` → `{supported, enabled}`
  * - `openAccessibilitySettings` → bool
  * - `cropImage {path, left, top, right, bottom}` (fractions 0..1) → `{path, mimeType}`
+ * - `returnToPreviousApp` → bool, see [onReturnToPreviousApp]
  */
 internal class SnapChannelHandler(
     private val context: Context,
+    /** Leaves the app after a cancelled snap; false if it should stay open. */
+    private val onReturnToPreviousApp: () -> Boolean,
 ) : MethodChannel.MethodCallHandler {
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "EventSnapCrop").apply { isDaemon = true }
@@ -56,6 +59,7 @@ internal class SnapChannelHandler(
                 mapOf("supported" to SnapCapture.isSupported(), "enabled" to isServiceEnabled()),
             )
             "openAccessibilitySettings" -> result.success(openAccessibilitySettings())
+            "returnToPreviousApp" -> result.success(onReturnToPreviousApp())
             "cropImage" -> {
                 val path = call.argument<String>("path")
                 val left = call.argument<Double>("left")

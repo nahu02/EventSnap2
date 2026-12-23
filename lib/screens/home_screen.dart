@@ -13,6 +13,7 @@ import '../providers/app_state_provider.dart';
 import '../services/ai/ai_cancellation_token.dart';
 import '../services/ai/ai_exceptions.dart';
 import '../services/ai/ai_service_factory.dart';
+import '../services/calendar/last_export_store.dart';
 import '../services/platform/image_input_service.dart';
 import '../services/platform/shared_content_source.dart';
 import '../services/platform/snap_file_store.dart';
@@ -74,6 +75,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Token of the running extraction; null when idle. Results of runs whose
   /// token is no longer active (cancelled / superseded) are ignored.
   AiCancellationToken? _activeToken;
+
+  /// Token of the last run that a snap shortcut started by itself.
+  AiCancellationToken? _snapRunToken;
   ExtractionInput? _processingInput;
   AiException? _error;
   bool _noEventsFound = false;
@@ -247,18 +251,18 @@ class _HomeScreenState extends State<HomeScreen> {
     _cropping = true;
     InputImage? cropped;
     try {
+      // Appears at once: the user came for the screenshot, not for Home.
       cropped = await Navigator.of(context).push<InputImage>(
-        MaterialPageRoute<InputImage>(
+        PageRouteBuilder<InputImage>(
           fullscreenDialog: true,
-          builder: (_) => CropScreen(image: image),
+          transitionDuration: Duration.zero,
+          pageBuilder: (_, _, _) => CropScreen(image: image),
         ),
       );
     } finally {
       _cropping = false;
     }
-    // Cancelled (or back): the full screenshot is not needed. After "Use
-    // selection" the crop screen already deleted it.
-    if (cropped == null) await _store.delete([image]);
+    // The crop screen deleted the full screenshot, whatever the outcome.
     if (cropped == null || !mounted) {
       if (cropped != null) unawaited(_store.delete([cropped]));
       return;
@@ -300,6 +304,7 @@ class _HomeScreenState extends State<HomeScreen> {
     };
     if (allowed && settings.isConfigured && _hasContent && !_isProcessing) {
       unawaited(_findEvents());
+      if (run != _AutoRun.shared) _snapRunToken = _activeToken;
     }
   }
 
@@ -347,7 +352,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     if (result.events.isEmpty) {
       _scrollToTop();
-      _discardEphemeral(input.images);
+      unawaited(_discardEphemeral(input.images));
       return;
     }
 
@@ -393,11 +398,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (_composerInput == input) {
         _setComposer(text: '', images: const []);
       }
-      _showSnackBar('Sent to your calendar app');
+      _scrollToTop();
     }
     // The review is closed: its screenshots are no longer needed (a no-op
     // for those the cleared composer already deleted).
-    _discardEphemeral(input.images, notify: false);
+    unawaited(_discardEphemeral(input.images, notify: false));
     _afterNavigation();
   }
 
@@ -410,14 +415,25 @@ class _HomeScreenState extends State<HomeScreen> {
       if (error.kind != AiErrorKind.cancelled) _error = error;
     });
     if (_error != null) _scrollToTop();
-    if (input != null) _discardEphemeral(input.images);
+    if (input != null) unawaited(_discardEphemeral(input.images));
   }
 
-  /// The user cancels the running extraction: its screenshots go too.
-  void _cancelByUser() {
-    final images = _processingInput?.images;
+  /// The user cancels the running extraction: its screenshots go too. If a
+  /// snap shortcut started it, the user gets back to where they were.
+  Future<void> _cancelByUser() async {
+    final images = _processingInput?.images ?? const <InputImage>[];
+    final startedBySnap =
+        _activeToken != null && identical(_activeToken, _snapRunToken);
     _cancelProcessing();
-    if (images != null) _discardEphemeral(images);
+    if (!startedBySnap) {
+      await _discardEphemeral(images);
+      return;
+    }
+    // Delete before leaving: that may end the app.
+    await _discardEphemeral(images, notify: false);
+    if (!mounted) return;
+    final left = await context.read<SnapService>().returnToPreviousApp();
+    if (!left && mounted) _showSnackBar('Screenshot deleted');
   }
 
   void _cancelProcessing() {
@@ -589,18 +605,22 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Deletes the ephemeral [images] and takes them out of the composer. Used
   /// when they are no longer needed (extraction ended without a review, the
   /// review closed).
-  void _discardEphemeral(Iterable<InputImage> images, {bool notify = true}) {
+  Future<void> _discardEphemeral(
+    Iterable<InputImage> images, {
+    bool notify = true,
+  }) async {
     final doomed = images
         .where((i) => i.isEphemeral && !_isProtected(i))
         .toList();
     if (doomed.isEmpty || !mounted) return;
-    unawaited(_store.delete(doomed));
+    final deletion = _store.delete(doomed);
     setState(() => _images.removeWhere(doomed.contains));
     if (notify) {
       _showSnackBar(
         doomed.length == 1 ? 'Screenshot deleted' : 'Screenshots deleted',
       );
     }
+    await deletion;
   }
 
   void _removeImage(int index) {
@@ -740,11 +760,45 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // ---------------------------------------------------------------------------
+  // Last export
+
+  /// Offers the last events again: whether the calendar app imported them is
+  /// unknown.
+  Widget _buildLastExportBanner(LastExport export) {
+    final more = export.events.length - 1;
+    final title = '“${export.events.first.title}”';
+    return InlineBanner(
+      key: const Key('last_export_banner'),
+      icon: Icons.event_available_outlined,
+      title: 'Sent to your calendar app',
+      message: more > 0
+          ? "$title and $more more. If the import didn't work, you can open "
+                'them again.'
+          : "$title. If the import didn't work, you can open it again.",
+      dismissTooltip: 'Forget',
+      onDismiss: () => unawaited(context.read<LastExportStore>().clear()),
+      actions: [
+        TextButton(
+          key: const Key('reopen_export_button'),
+          onPressed: () => _reopenExport(export),
+          child: const Text('Open again'),
+        ),
+      ],
+    );
+  }
+
+  void _reopenExport(LastExport export) {
+    final result = export.toResult();
+    unawaited(_openReview(result, result.input));
+  }
+
+  // ---------------------------------------------------------------------------
   // Build
 
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppStateProvider>();
+    final lastExport = context.watch<LastExportStore>().value;
     final settings = appState.settings;
     final isReady = appState.isInitialized;
     final isConfigured = isReady && appState.isConfigured;
@@ -830,6 +884,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         gap,
       ],
+      // Out of the way as soon as the user starts something new.
+      if (lastExport != null && !_hasContent && !isProcessing) ...[
+        _buildLastExportBanner(lastExport),
+        gap,
+      ],
       if (isConfigured) ...[
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -883,7 +942,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return PopScope(
       canPop: !isProcessing,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _cancelByUser();
+        if (!didPop) unawaited(_cancelByUser());
       },
       child: Scaffold(
         appBar: AppBar(
@@ -916,7 +975,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onFindEvents: isConfigured && _hasContent && !isProcessing
               ? _findEvents
               : null,
-          onCancel: _cancelByUser,
+          onCancel: () => unawaited(_cancelByUser()),
           stageText: _stageText,
           detailText: isProcessing ? statusLabel : null,
         ),

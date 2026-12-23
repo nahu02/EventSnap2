@@ -615,8 +615,38 @@ void main() {
 
       expect(reviewScreen, findsNothing);
       expect(composerText(tester), isEmpty);
-      expect(find.text('Sent to your calendar app'), findsOneWidget);
       expect(isEnabled(tester, findEventsButton), isFalse);
+    });
+
+    testWidgets('the last export can be opened again until dismissed', (
+      tester,
+    ) async {
+      final services = await pumpHome(tester);
+      expect(find.byKey(const Key('last_export_banner')), findsNothing);
+      await services.lastExportStore.save(
+        sampleResult().events,
+        sampleResult(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('last_export_banner')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('reopen_export_button')));
+      await tester.pumpAndSettle();
+      expect(reviewScreen, findsOneWidget);
+      await tester.tap(find.text('Stub back'));
+      await tester.pumpAndSettle();
+
+      // Out of the way while the composer is in use.
+      await tester.enterText(textField, 'Lunch tomorrow');
+      await tester.pump();
+      expect(find.byKey(const Key('last_export_banner')), findsNothing);
+      await tester.enterText(textField, '');
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Forget'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('last_export_banner')), findsNothing);
+      expect(services.lastExportStore.stored, isNull);
     });
 
     testWidgets('discarding the review keeps the composer', (tester) async {
@@ -629,7 +659,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(composerText(tester), 'Team meeting on May 25 at 10');
-      expect(find.text('Sent to your calendar app'), findsNothing);
+      expect(find.byKey(const Key('last_export_banner')), findsNothing);
     });
   });
 

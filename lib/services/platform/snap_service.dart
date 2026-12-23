@@ -58,6 +58,12 @@ abstract class SnapService {
   /// as an ephemeral image. The source file is left alone (the caller deletes
   /// it). Throws [SnapException].
   Future<InputImage> cropImage(InputImage source, Rect region);
+
+  /// After a cancelled snap: goes back to the app the shortcut was used in.
+  ///
+  /// Returns false, leaving EventSnap open, when the last content was not a
+  /// snap or when EventSnap itself was on screen at that moment.
+  Future<bool> returnToPreviousApp();
 }
 
 /// [SnapService] backed by `SnapChannelHandler.kt`.
@@ -66,6 +72,7 @@ abstract class SnapService {
 /// - `getStatus` → `{supported: bool, enabled: bool}`
 /// - `openAccessibilitySettings` → bool
 /// - `cropImage {path, left, top, right, bottom}` → `{path, mimeType}`
+/// - `returnToPreviousApp` → bool
 class AndroidSnapService implements SnapService {
   AndroidSnapService({MethodChannel? channel, bool? isSupported})
     : _channel = channel ?? const MethodChannel(channelName),
@@ -136,6 +143,17 @@ class AndroidSnapService implements SnapService {
       rethrow;
     } catch (e) {
       throw SnapException("Couldn't crop the screenshot", cause: e);
+    }
+  }
+
+  @override
+  Future<bool> returnToPreviousApp() async {
+    if (!_isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('returnToPreviousApp') ?? false;
+    } catch (e) {
+      debugPrint('AndroidSnapService: cannot leave the app: $e');
+      return false;
     }
   }
 }

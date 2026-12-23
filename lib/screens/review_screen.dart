@@ -10,6 +10,7 @@ import '../models/field_evidence.dart';
 import '../navigation/app_router.dart';
 import '../providers/app_state_provider.dart';
 import '../services/calendar/calendar_creator.dart';
+import '../services/calendar/last_export_store.dart';
 import '../widgets/event_form.dart';
 import '../widgets/review/evidence_line.dart';
 import '../widgets/review/review_event_card.dart';
@@ -243,12 +244,22 @@ class _ReviewScreenState extends State<ReviewScreen> {
         item.formKey.currentState?.getCurrentEventModel() ?? item.current,
     ];
     final creator = context.read<CalendarCreator>();
+    final lastExport = context.read<LastExportStore>();
     setState(() {
       _exporting = true;
       _exportProblem = null;
     });
     try {
       final path = await creator.createIcsFile(events);
+      // Keep the events: the calendar app may still fail to import them.
+      await lastExport.save([
+        for (final (i, item) in _items.indexed)
+          // The AI's explanation does not apply to what the user typed.
+          events[i].copyWith(
+            evidence: Map.of(item.original.evidence)
+              ..removeWhere((field, _) => item.edited.contains(field)),
+          ),
+      ], widget.result);
       final opened = await creator.openInCalendarApp(path);
       if (!mounted) return;
       if (opened) {
@@ -256,6 +267,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
         Navigator.of(context).pop(ReviewOutcome.exported);
         return;
       }
+      await lastExport.clear(); // nothing was handed over
+      if (!mounted) return;
       setState(() {
         _exporting = false;
         _exportProblem = _ExportProblem.noCalendarApp;
